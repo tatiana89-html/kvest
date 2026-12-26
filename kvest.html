@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Сокровища двойных букв — 2D Квест</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Comfortaa', cursive;
+            background: #0a192f; color: #fff; overflow: hidden;
+            height: 100vh; display: flex; flex-direction: column; align-items: center;
+        }
+
+        /* ===== ШАПКА ===== */
+        header {
+            width: 100%; padding: 10px 20px; background: rgba(0,0,0,0.5);
+            display: flex; justify-content: center; align-items: center;
+            flex-direction: column; gap: 8px; z-index: 10;
+        }
+        h1 { font-size: 1.3rem; color: #64ffda; text-shadow: 0 0 10px rgba(100,255,218,0.5); }
+
+        /* Прогресс-бар крупнее и по центру */
+        .progress-bar {
+            display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+            padding: 5px 0;
+        }
+        .progress-item {
+            width: 50px; height: 50px; border-radius: 50%;
+            background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.3);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.6rem; transition: all 0.5s ease; filter: grayscale(100%);
+            position: relative;
+        }
+        .progress-item.active {
+            background: rgba(255,215,0,0.3); border-color: #ffd700;
+            box-shadow: 0 0 15px #ffd700; filter: grayscale(0%); transform: scale(1.15);
+        }
+        .progress-label {
+            position: absolute; bottom: -14px; font-size: 0.55rem; color: #ccc;
+            white-space: nowrap;
+        }
+
+        /* ===== ИГРОВОЕ ПОЛЕ ===== */
+        #gameContainer { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; }
+        canvas {
+            border: 4px solid #4e342e; border-radius: 10px;
+            box-shadow: 0 0 40px rgba(100,255,218,0.3); background: #3e2723;
+            max-width: 100%; max-height: calc(100vh - 180px);
+        }
+        .controls-hint {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 20px;
+            font-size: 0.9rem; color: #64ffda; z-index: 5;
+        }
+        .interact-hint {
+            position: absolute; background: rgba(0,0,0,0.9); padding: 8px 16px;
+            border-radius: 15px; border: 2px solid #ffd700; color: #ffd700;
+            font-weight: bold; font-size: 0.9rem; pointer-events: none; display: none;
+            z-index: 20; animation: pulse 1s infinite;
+            transform: translate(-50%, -100%);
+        }
+        @keyframes pulse { 0%,100% { transform: translate(-50%, -100%) scale(1); } 50% { transform: translate(-50%, -100%) scale(1.05); } }
+
+        /* ===== КНОПКА ЗВУКА СЛЕВА ===== */
+        .sound-control {
+            position: fixed; top: 15px; left: 20px; z-index: 100;
+            display: flex; align-items: center; gap: 10px;
+            background: rgba(0,0,0,0.6); padding: 8px 15px; border-radius: 25px;
+            border: 2px solid #64ffda;
+        }
+        .sound-btn {
+            background: none; border: none; color: #64ffda; font-size: 1.5rem;
+            cursor: pointer; padding: 0; width: 30px; height: 30px;
+        }
+        .sound-btn:hover { color: #fff; }
+        .volume-slider {
+            width: 100px; cursor: pointer; accent-color: #64ffda;
+        }
+
+        /* ===== КНОПКА АВТОРА ВНИЗУ ===== */
+        .author-btn {
+            position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+            z-index: 100; background: rgba(0,0,0,0.6); padding: 8px 20px;
+            border-radius: 25px; border: 2px solid #ffd700; color: #ffd700;
+            text-decoration: none; font-size: 0.85rem; font-family: 'Comfortaa', cursive;
+            transition: all 0.3s; white-space: nowrap;
+        }
+        .author-btn:hover { background: rgba(255,215,0,0.2); color: #fff; }
+
+        /* ===== ОБЩИЕ МОДАЛЬНЫЕ ОКНА ===== */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); z-index: 1000; align-items: center;
+            justify-content: center; backdrop-filter: blur(5px);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: linear-gradient(135deg, #1e3c72, #2a5298); padding: 30px;
+            border-radius: 20px; max-width: 520px; width: 92%; text-align: center;
+            border: 3px solid #64ffda; box-shadow: 0 0 50px rgba(100,255,218,0.5);
+            animation: popIn 0.3s ease; max-height: 90vh; overflow-y: auto;
+        }
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-emoji { font-size: 4rem; margin-bottom: 15px; }
+        .modal-desc { font-size: 1rem; line-height: 1.5; margin-bottom: 20px; color: #e6f1ff; font-style: italic; }
+        .modal-task { font-size: 1.5rem; font-weight: bold; margin-bottom: 20px; letter-spacing: 2px; }
+        .modal-input {
+            padding: 10px; font-size: 1.5rem; width: 100px; text-align: center;
+            border-radius: 10px; border: 2px solid #64ffda; background: rgba(255,255,255,0.1);
+            color: #fff; font-family: 'Comfortaa', cursive; text-transform: lowercase; margin-bottom: 15px;
+        }
+        .modal-input:focus { outline: none; box-shadow: 0 0 10px #64ffda; }
+        .btn {
+            padding: 12px 30px; font-size: 1.1rem; border: none; border-radius: 30px;
+            cursor: pointer; font-family: 'Comfortaa', cursive; font-weight: bold;
+            transition: all 0.3s; margin: 5px;
+        }
+        .btn-check { background: #64ffda; color: #0a192f; }
+        .btn-check:hover { background: #fff; transform: scale(1.05); }
+        .btn-close { background: transparent; color: #fff; border: 2px solid #fff; }
+        .message { min-height: 24px; font-size: 1rem; margin-top: 10px; font-weight: bold; }
+        .message.error { color: #ff6b6b; }
+        .message.success { color: #64ffda; }
+
+        /* ===== СТАРТОВЫЙ ЭКРАН ===== */
+        .start-modal .modal {
+            background: linear-gradient(135deg, #1b5e20, #2e7d32);
+            border-color: #ffd700; max-width: 600px;
+        }
+        .start-modal h2 { color: #ffd700; margin-bottom: 15px; font-size: 1.8rem; }
+        .start-modal .rules {
+            text-align: left; font-size: 1rem; line-height: 1.7; color: #e8f5e9;
+            margin-bottom: 20px; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 15px;
+        }
+        .start-modal .rules b { color: #ffd700; }
+
+        /* ===== ПИСЬМО ===== */
+        .letter-modal {
+            background: radial-gradient(circle at center, #fff8e1, #ffe0b2);
+            border: 6px solid #8d6e63; color: #4e342e; max-width: 560px;
+            box-shadow: 0 0 60px rgba(255,215,0,0.6);
+        }
+        .letter-modal h2 { color: #b71c1c; margin-bottom: 15px; }
+        .letter-text { font-size: 1.05rem; line-height: 1.7; text-align: left; margin-bottom: 20px; }
+        .letter-sign { text-align: right; font-weight: bold; font-size: 1.1rem; color: #b71c1c; }
+        .letter-seal { font-size: 3rem; margin-bottom: 10px; }
+
+        /* ===== ЭКРАН ПОСЛЕ ИГРЫ ЭЛЬФА ===== */
+        .elf-done-modal .modal {
+            background: linear-gradient(135deg, #b71c1c, #d32f2f);
+            border-color: #ffd700;
+        }
+        .elf-done-modal h2 { color: #ffd700; margin-bottom: 15px; }
+        .elf-done-modal .elf-result { font-size: 1.1rem; line-height: 1.6; margin-bottom: 20px; color: #fff; }
+        .elf-done-modal .stars-count { font-size: 1.5rem; color: #ffd700; font-weight: bold; margin-bottom: 20px; }
+
+        .final-modal .modal { background: linear-gradient(135deg, #b71c1c, #d32f2f); border-color: #ffd700; }
+        .confetti { position: fixed; width: 10px; height: 10px; animation: fall 3s linear infinite; z-index: 999; }
+        @keyframes fall { to { transform: translateY(100vh) rotate(360deg); } }
+
+        .mobile-controls { display: none; position: fixed; bottom: 50px; left: 20px; z-index: 100; }
+        .dpad { display: grid; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); gap: 5px; }
+        .dpad-btn {
+            background: rgba(100,255,218,0.3); border: 2px solid #64ffda; border-radius: 10px;
+            color: #fff; font-size: 1.5rem; cursor: pointer; user-select: none; touch-action: manipulation;
+        }
+        .dpad-btn:active { background: rgba(100,255,218,0.6); }
+        .dpad-btn.empty { visibility: hidden; }
+        .dpad-btn.action { background: rgba(255,215,0,0.3); border-color: #ffd700; grid-column: 3; grid-row: 2; }
+        @media (max-width: 768px) {
+            .mobile-controls { display: block; }
+            .controls-hint { display: none; }
+            h1 { font-size: 1rem; }
+            .progress-item { width: 38px; height: 38px; font-size: 1.2rem; }
+            .progress-label { font-size: 0.45rem; }
+            .sound-control { top: auto; bottom: 50px; left: 10px; }
+            .author-btn { font-size: 0.7rem; padding: 6px 12px; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🎄 Сокровища двойных букв 🎄</h1>
+    <div class="progress-bar" id="progressBar"></div>
+</header>
+
+<!-- Кнопка управления звуком СЛЕВА -->
+<div class="sound-control">
+    <button class="sound-btn" id="soundBtn" title="Включить/выключить звук">🔊</button>
+    <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" value="50" title="Громкость">
+</div>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas" width="960" height="600"></canvas>
+    <div class="interact-hint" id="interactHint"></div>
+    <div class="controls-hint">🎮 Стрелки или WASD — ходить | E или Пробел — взаимодействие</div>
+</div>
+
+<div class="mobile-controls">
+    <div class="dpad">
+        <div class="dpad-btn empty"></div>
+        <div class="dpad-btn" data-dir="up">↑</div>
+        <div class="dpad-btn empty"></div>
+        <div class="dpad-btn" data-dir="left">←</div>
+        <div class="dpad-btn empty"></div>
+        <div class="dpad-btn" data-dir="right">→</div>
+        <div class="dpad-btn empty"></div>
+        <div class="dpad-btn" data-dir="down">↓</div>
+        <div class="dpad-btn action" data-dir="action">E</div>
+    </div>
+</div>
+
+<!-- Кнопка автора внизу -->
+<a href="https://vk.ru/repetitor_online_nachalka" target="_blank" class="author-btn">
+    ✨ Автор идеи: Заболотская Татьяна | ВКонтакте
+</a>
+
+<!-- СТАРТОВЫЙ ЭКРАН -->
+<div class="modal-overlay start-modal active" id="startModal">
+    <div class="modal">
+        <div class="modal-emoji">🎅🎄</div>
+        <h2>Добро пожаловать в терем Деда Мороза!</h2>
+        <div class="rules">
+            <p>🎯 <b>Твоё задание:</b> собрать все 9 волшебных сокровищ, спрятанных в комнате Деда Мороза.</p>
+            <br>
+            <p>🔍 <b>Как играть:</b></p>
+            <p>• Ходи по комнате с помощью <b>стрелок</b> или клавиш <b>WASD</b></p>
+            <p>• Подходи к светящимся предметам и нажимай <b>E</b> или <b>Пробел</b></p>
+            <p>• В каждом сокровище спрятано слово с пропущенной <b>удвоенной согласной</b></p>
+            <p>• Вставь нужные буквы и собери все сокровища!</p>
+            <br>
+            <p>✉️ В центре комнаты лежит <b>конверт от эльфа</b> — открой его, чтобы пройти дополнительное задание и получить письмо от Деда Мороза!</p>
+            <br>
+            <p>🏆 Собери все 9 сокровищ и стань настоящим мастером грамотности!</p>
+        </div>
+        <button class="btn btn-check" onclick="startGame()">🎮 Начать игру!</button>
+    </div>
+</div>
+
+<!-- Задание: вставить букву -->
+<div class="modal-overlay" id="taskModal">
+    <div class="modal">
+        <div class="modal-emoji" id="modalEmoji"></div>
+        <div class="modal-desc" id="modalDesc"></div>
+        <div class="modal-task" id="modalTask"></div>
+        <div><input type="text" class="modal-input" id="userInput" maxlength="2" placeholder="??"></div>
+        <button class="btn btn-check" onclick="checkAnswer()">Проверить</button>
+        <button class="btn btn-close" onclick="closeModal()">Закрыть</button>
+        <div class="message" id="message"></div>
+    </div>
+</div>
+
+<!-- Экран после игры эльфа (с кнопкой "Открыть письмо") -->
+<div class="modal-overlay elf-done-modal" id="elfDoneModal">
+    <div class="modal">
+        <div class="modal-emoji">🧝‍♂️✨</div>
+        <h2>Отличная работа!</h2>
+        <div class="elf-result">
+            Все ошибки найдены! Праздничные послания спасены!<br>
+            Ты — настоящий мастер грамотности!
+        </div>
+        <div class="stars-count">⭐ Собрано звёзд: 10 из 10 ⭐</div>
+        <button class="btn btn-check" onclick="openLetterFromElf()">📜 Открыть письмо от Деда Мороза</button>
+    </div>
+</div>
+
+<!-- Письмо-поздравление -->
+<div class="modal-overlay" id="letterModal">
+    <div class="modal letter-modal">
+        <div class="letter-seal">📜🕯️</div>
+        <h2>Письмо от Деда Мороза</h2>
+        <div class="letter-text">
+            Дорогой друг!<br><br>
+            Поздравляю тебя с успешным прохождением всех заданий!<br><br>
+            Ты собрал все сокровища из моего терема и отлично знаешь правило
+            об удвоенных согласных в корне слова. Ты — настоящий мастер грамотности! 🌟<br><br>
+            Пусть в Новом году тебя ждут только отличные оценки, верные друзья и волшебные чудеса!
+        </div>
+        <div class="letter-sign">С Новым годом!<br>Твой Дед Мороз 🎅</div>
+        <button class="btn btn-check" onclick="closeLetter()">Забрать письмо ✨</button>
+    </div>
+</div>
+
+<!-- Финал -->
+<div class="modal-overlay final-modal" id="finalModal">
+    <div class="modal">
+        <div class="modal-emoji">🎅</div>
+        <h2 style="color:#ffd700; margin-top:0;">С Новым годом!</h2>
+        <p style="font-size:1.1rem; line-height:1.6;">
+            Ты собрал ВСЕ 9 сокровищ!<br>
+            Ты — настоящий мастер грамотности! 🏆✨
+        </p>
+        <button class="btn btn-check" onclick="location.reload()">Играть снова</button>
+    </div>
+</div>
+
+<script>
+// ================= ДАННЫЕ =================
+const tasks = [
+    { id: 1, emoji: '🪄', name: 'Посох', image: 'magic_wand_hint.png', desc: 'Волшебный посох — старая зимняя палка с ледяным навершием. Без него Дед Мороз не сможет «заморозить» нарушителей тишины в новогоднюю ночь.', word: 'кла..', answer: 'сс', x: 150, y: 150 },
+    { id: 2, emoji: '🎁', name: 'Мешок', image: 'Bonus.png', desc: 'Мешок с подарками — огромный красный мешок, который никогда не бывает пустым.', word: 'су..ота', answer: 'бб', x: 400, y: 120 },
+    { id: 3, emoji: '❄️', name: 'Снежинка', image: 'Decorative Snowflake.png', desc: 'Хрустальная снежинка — главная «кнопка» зимы. Только она открывает первый снегопад.', word: 'ва..а', answer: 'нн', x: 700, y: 150 },
+    { id: 4, emoji: '📕', name: 'Книга', image: 'Study Books.png', desc: 'Книга добрых дел — толстая книга, куда Снегурочка записывает всё хорошее, что сделали дети за год.', word: 'гру..а', answer: 'пп', x: 850, y: 300 },
+    { id: 5, emoji: '🔔', name: 'Колокольчик', image: 'kolokol.png', desc: 'Золотой колокольчик — звенит только тогда, когда наступает Новый год в какой-нибудь стране.', word: 'ма..а', answer: 'сс', x: 750, y: 480 },
+    { id: 6, emoji: '🗝️', name: 'Ключик', image: 'kluchik.png', desc: 'Ключик от ледяных ворот — открывает вход в терем Деда Мороза.', word: 'ка..а', answer: 'сс', x: 450, y: 500 },
+    { id: 7, emoji: '🏺', name: 'Варенье', image: 'images.png', desc: 'Банка варенья Северного ветра — «варенье» из искристого снега и северного сияния.', word: 'а..ея', answer: 'лл', x: 200, y: 480 },
+    { id: 8, emoji: '📜', name: 'Карта', image: 'croll.png', desc: 'Карта новогодних маршрутов — старинный свиток, где нарисованы все дома, города и сёла.', word: 'хо..ей', answer: 'кк', x: 100, y: 300 },
+    { id: 9, emoji: '✉️', name: 'Конверт', type: 'elf', image: 'envelope-back.png', desc: 'Конверт с заданием от эльфа!', x: 480, y: 250 }
+];
+
+// ================= CANVAS И ЗАГРУЗКА КАРТИНОК =================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const interactHint = document.getElementById('interactHint');
+
+const girlSprite = new Image();
+girlSprite.src = 'girl-sprite.png';
+let spriteLoaded = false;
+girlSprite.onload = () => { spriteLoaded = true; };
+
+const roomImg = new Image();
+roomImg.src = 'room.png';
+let roomLoaded = false;
+roomImg.onload = () => { roomLoaded = true; };
+
+// Загрузка картинок артефактов
+const artifactImages = {};
+tasks.forEach(task => {
+    if (task.image) {
+        const img = new Image();
+        img.src = task.image;
+        img.onload = () => { task.imgLoaded = true; };
+        artifactImages[task.id] = img;
+    }
+});
+
+let foundTreasures = new Set();
+let currentTask = null;
+let nearArtifact = null;
+let gamePaused = true; // Игра начинается на паузе (стартовый экран)
+
+// ================= АУДИО =================
+const bgMusic = new Audio('zvuk.mp3');
+bgMusic.loop = true;
+bgMusic.volume = 0.5;
+
+const soundBtn = document.getElementById('soundBtn');
+const volumeSlider = document.getElementById('volumeSlider');
+let musicStarted = false;
+
+function startMusic() {
+    if (!musicStarted) {
+        bgMusic.play().catch(e => console.log('Автовоспроизведение заблокировано'));
+        musicStarted = true;
+    }
+}
+
+soundBtn.addEventListener('click', () => {
+    if (bgMusic.paused) {
+        bgMusic.play();
+        soundBtn.textContent = '🔊';
+    } else {
+        bgMusic.pause();
+        soundBtn.textContent = '🔇';
+    }
+});
+
+volumeSlider.addEventListener('input', (e) => {
+    bgMusic.volume = e.target.value / 100;
+    if (bgMusic.volume === 0) soundBtn.textContent = '🔇';
+    else soundBtn.textContent = '🔊';
+});
+
+// ================= ПЕРСОНАЖ (СПРАЙТ) =================
+class Player {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.width = 40; this.height = 56;
+        this.speed = 3;
+        this.direction = 'down';
+        this.moving = false;
+        this.animFrame = 0;
+        this.animTimer = 0;
+    }
+    update(keys) {
+        let dx = 0, dy = 0; this.moving = false;
+        if (keys['ArrowUp'] || keys['w'] || keys['W'] || keys['ц'] || keys['Ц']) { dy = -this.speed; this.direction = 'up'; this.moving = true; }
+        if (keys['ArrowDown'] || keys['s'] || keys['S'] || keys['ы'] || keys['Ы']) { dy = this.speed; this.direction = 'down'; this.moving = true; }
+        if (keys['ArrowLeft'] || keys['a'] || keys['A'] || keys['ф'] || keys['Ф']) { dx = -this.speed; this.direction = 'left'; this.moving = true; }
+        if (keys['ArrowRight'] || keys['d'] || keys['D'] || keys['в'] || keys['В']) { dx = this.speed; this.direction = 'right'; this.moving = true; }
+        const newX = this.x + dx, newY = this.y + dy;
+        if (newX > 30 && newX < canvas.width - 30 - this.width) this.x = newX;
+        if (newY > 80 && newY < canvas.height - 30 - this.height) this.y = newY;
+        if (this.moving) {
+            this.animTimer++;
+            if (this.animTimer > 8) { this.animTimer = 0; this.animFrame = (this.animFrame + 1) % 6; }
+        } else { this.animFrame = 0; }
+    }
+    draw() {
+        const cx = this.x + this.width / 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(cx, this.y + this.height + 4, 20, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (spriteLoaded) {
+            const W = girlSprite.naturalWidth, H = girlSprite.naturalHeight;
+            const topW = W / 4, topH = H / 2;
+            const botW = W / 6, botH = H / 2;
+            let sx, sy, sw, sh;
+            if (this.direction === 'down') {
+                if (this.moving) { sx = this.animFrame * botW; sy = topH; sw = botW; sh = botH; }
+                else { sx = topW; sy = 0; sw = topW; sh = topH; }
+            } else if (this.direction === 'up') { sx = 3 * topW; sy = 0; sw = topW; sh = topH; }
+            else if (this.direction === 'left') { sx = 0; sy = 0; sw = topW; sh = topH; }
+            else { sx = 2 * topW; sy = 0; sw = topW; sh = topH; }
+            const drawH = 100;
+            const drawW = drawH * (sw / sh);
+            const bob = this.moving ? Math.sin(this.animTimer * 0.4) * 2 : 0;
+            ctx.drawImage(girlSprite, sx, sy, sw, sh,
+                cx - drawW / 2, this.y + this.height - drawH + bob, drawW, drawH);
+        } else {
+            const bob = this.moving ? Math.sin(this.animTimer * 0.5) * 2 : 0;
+            ctx.fillStyle = '#1a237e';
+            ctx.fillRect(cx - 10, this.y + 34 + bob, 7, 16);
+            ctx.fillRect(cx + 3, this.y + 34 + bob, 7, 16);
+            ctx.fillStyle = '#d32f2f';
+            ctx.fillRect(cx - 13, this.y + 16 + bob, 26, 22);
+            ctx.fillStyle = '#ffdbac';
+            ctx.beginPath(); ctx.arc(cx, this.y + 8 + bob, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1565c0';
+            ctx.beginPath(); ctx.arc(cx, this.y + 5 + bob, 11, Math.PI, 0); ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(cx, this.y - 6 + bob, 4, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+}
+
+// ================= АРТЕФАКТ =================
+class Artifact {
+    constructor(task) {
+        this.task = task;
+        this.x = task.x; this.y = task.y;
+        this.collected = false;
+        this.floatOffset = Math.random() * Math.PI * 2;
+    }
+    draw(time) {
+        if (this.collected) return;
+        const floatY = Math.sin(time * 0.003 + this.floatOffset) * 5;
+        const g = ctx.createRadialGradient(this.x, this.y + floatY, 5, this.x, this.y + floatY, 45);
+        g.addColorStop(0, this.task.type === 'elf' ? 'rgba(255,107,107,0.6)' : 'rgba(255,215,0,0.5)');
+        g.addColorStop(1, 'rgba(255,215,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(this.x, this.y + floatY, 45, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#5d4037'; ctx.fillRect(this.x - 22, this.y + 22, 44, 8);
+        ctx.fillStyle = '#8d6e63'; ctx.fillRect(this.x - 22, this.y + 22, 44, 3);
+        const img = artifactImages[this.task.id];
+        if (img && img.complete && img.naturalWidth > 0) {
+            const size = 50;
+            ctx.drawImage(img, this.x - size/2, this.y + floatY - size/2, size, size);
+        } else {
+            ctx.font = '40px serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(this.task.emoji, this.x, this.y + floatY);
+        }
+    }
+    isNear(p) {
+        const dx = (p.x + p.width / 2) - this.x, dy = (p.y + p.height / 2) - this.y;
+        return Math.sqrt(dx * dx + dy * dy) < 60 && !this.collected;
+    }
+}
+
+const player = new Player(canvas.width / 2 - 20, canvas.height / 2);
+const artifacts = tasks.map(t => new Artifact(t));
+
+// ================= УПРАВЛЕНИЕ =================
+const keys = {};
+window.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    startMusic();
+    if ((e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У' || e.key === ' ') && nearArtifact && !gamePaused) {
+        e.preventDefault();
+        interact(nearArtifact.task);
+    }
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+document.querySelectorAll('.dpad-btn[data-dir]').forEach(btn => {
+    const dir = btn.dataset.dir;
+    const keyMap = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', action: 'e' };
+    const start = (ev) => {
+        ev.preventDefault();
+        startMusic();
+        if (dir === 'action' && nearArtifact && !gamePaused) interact(nearArtifact.task);
+        else keys[keyMap[dir]] = true;
+    };
+    const end = (ev) => { ev.preventDefault(); keys[keyMap[dir]] = false; };
+    btn.addEventListener('touchstart', start); btn.addEventListener('touchend', end);
+    btn.addEventListener('mousedown', start); btn.addEventListener('mouseup', end);
+    btn.addEventListener('mouseleave', end);
+});
+
+// Прогресс-бар
+const progressBar = document.getElementById('progressBar');
+tasks.forEach(task => {
+    const item = document.createElement('div');
+    item.className = 'progress-item';
+    item.id = `progress-${task.id}`;
+    item.innerHTML = `${task.emoji}<span class="progress-label">${task.name}</span>`;
+    progressBar.appendChild(item);
+});
+
+// ================= СТАРТОВЫЙ ЭКРАН =================
+function startGame() {
+    document.getElementById('startModal').classList.remove('active');
+    gamePaused = false;
+    startMusic();
+}
+
+// ================= ВЗАИМОДЕЙСТВИЕ =================
+function interact(task) {
+    if (task.type === 'elf') {
+        openElfGame(task);
+        return;
+    }
+    openTask(task);
+}
+
+function openElfGame(task) {
+    if (foundTreasures.has(task.id)) {
+        alert('Ты уже открыл конверт эльфа! Игра запущена.');
+        return;
+    }
+    collectArtifact(task.id);
+    window.open('index.html', '_blank');
+    // Показываем экран "Открыть письмо от Деда Мороза"
+    setTimeout(() => {
+        showElfDoneScreen();
+    }, 500);
+}
+
+function openTask(task) {
+    if (foundTreasures.has(task.id)) {
+        alert(`Ты уже собрал это сокровище! Это слово "${task.word.replace('..', task.answer)}".`);
+        return;
+    }
+    currentTask = task;
+    gamePaused = true;
+    document.getElementById('modalEmoji').textContent = task.emoji;
+    document.getElementById('modalDesc').textContent = task.desc;
+    document.getElementById('modalTask').textContent = `Вставь буквы: ${task.word}`;
+    document.getElementById('userInput').value = '';
+    document.getElementById('message').textContent = '';
+    document.getElementById('taskModal').classList.add('active');
+    setTimeout(() => document.getElementById('userInput').focus(), 100);
+}
+
+function checkAnswer() {
+    const input = document.getElementById('userInput').value.toLowerCase().trim().replace(/\s+/g, '');
+    const msg = document.getElementById('message');
+    if (input === currentTask.answer) {
+        msg.className = 'message success';
+        msg.textContent = 'Верно! Сокровище твоё! ✨';
+        collectArtifact(currentTask.id);
+        setTimeout(() => { closeModal(); checkFinal(); }, 1200);
+    } else {
+        msg.className = 'message error';
+        msg.textContent = 'Пока не то... Попробуй ещё раз! 🤔';
+        document.getElementById('userInput').select();
+    }
+}
+
+function collectArtifact(id) {
+    foundTreasures.add(id);
+    const a = artifacts.find(x => x.task.id === id);
+    if (a) a.collected = true;
+    document.getElementById(`progress-${id}`).classList.add('active');
+}
+
+function closeModal() {
+    document.getElementById('taskModal').classList.remove('active');
+    gamePaused = false;
+}
+
+function checkFinal() {
+    if (foundTreasures.size === tasks.length) {
+        setTimeout(showFinal, 400);
+    }
+}
+
+// ================= ЭКРАН ПОСЛЕ ИГРЫ ЭЛЬФА =================
+function showElfDoneScreen() {
+    gamePaused = true;
+    document.getElementById('elfDoneModal').classList.add('active');
+}
+
+function openLetterFromElf() {
+    document.getElementById('elfDoneModal').classList.remove('active');
+    showLetter();
+}
+
+// ================= ПИСЬМО =================
+function showLetter() {
+    gamePaused = true;
+    document.getElementById('letterModal').classList.add('active');
+}
+
+function closeLetter() {
+    document.getElementById('letterModal').classList.remove('active');
+    gamePaused = false;
+    checkFinal();
+}
+
+// ================= ФИНАЛ =================
+function showFinal() {
+    document.getElementById('finalModal').classList.add('active');
+    createConfetti();
+}
+
+function createConfetti() {
+    const colors = ['#ffd700', '#ff6b6b', '#64ffda', '#fff'];
+    for (let i = 0; i < 100; i++) {
+        const c = document.createElement('div');
+        c.className = 'confetti';
+        c.style.left = Math.random() * 100 + 'vw';
+        c.style.background = colors[Math.floor(Math.random() * colors.length)];
+        c.style.animationDuration = (Math.random() * 3 + 2) + 's';
+        c.style.animationDelay = Math.random() * 5 + 's';
+        document.body.appendChild(c);
+    }
+}
+
+// ================= ФОН (room.png) =================
+function drawBackground() {
+    if (roomLoaded) {
+        ctx.drawImage(roomImg, 0, 0, canvas.width, canvas.height);
+    } else {
+        ctx.fillStyle = '#5d4037'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#3e2723'; ctx.lineWidth = 2;
+        for (let i = 0; i < canvas.width; i += 60) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke(); }
+        for (let i = 0; i < canvas.height; i += 30) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke(); }
+    }
+}
+
+// ================= ЦИКЛ =================
+function gameLoop(time) {
+    if (!gamePaused) {
+        player.update(keys);
+        nearArtifact = null;
+        for (const a of artifacts) {
+            if (a.isNear(player)) {
+                nearArtifact = a;
+                break;
+            }
+        }
+        if (nearArtifact) {
+            const rect = canvas.getBoundingClientRect();
+            const sx = rect.width / canvas.width, sy = rect.height / canvas.height;
+            const hintX = rect.left + nearArtifact.x * sx;
+            const hintY = rect.top + (nearArtifact.y - 30) * sy;
+            interactHint.style.left = hintX + 'px';
+            interactHint.style.top = hintY + 'px';
+            interactHint.style.display = 'block';
+            interactHint.textContent = nearArtifact.task.type === 'elf' ? 'Нажми E — открыть конверт!' : 'Нажми E или Пробел';
+        } else {
+            interactHint.style.display = 'none';
+        }
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawBackground();
+    artifacts.forEach(a => a.draw(time));
+    player.draw();
+    requestAnimationFrame(gameLoop);
+}
+
+document.getElementById('userInput').addEventListener('keypress', e => { if (e.key === 'Enter') checkAnswer(); });
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
